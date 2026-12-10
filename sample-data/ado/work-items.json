@@ -1,0 +1,35 @@
+{
+  "_note": "Synthetic Azure DevOps sample data for the ArchFactory demo. These are not real work items and contain no customer data. The mock client is the default. The REST client is a TODO(real-integration) stub and does not call Azure DevOps.",
+  "items": [
+    {
+      "id": "WI-1042",
+      "title": "Cache payment-status lookups for the merchant API",
+      "description": "Harbor Pay merchants poll payment status during checkout. Each poll currently reads the ledger. Add a short-lived cache for status lookups. A status payload contains merchant id, payment id, status, amount, currency, and a masked customer reference. This item is synthetic.",
+      "acceptanceCriteria": [
+        "A merchant can read payment status by payment id",
+        "Repeated reads of an unchanged payment avoid another ledger round-trip",
+        "The change is delivered as a draft merge request with a Java stub and an ADR draft"
+      ]
+    },
+    {
+      "id": "WI-1107",
+      "title": "Remind operations when a KYC document is nearing expiry",
+      "description": "Harbor Pay compliance operations want a reminder when a stored KYC document will expire within 30 days. The reminder names the merchant and the document type only. Do not include document images or document numbers. This item is synthetic.",
+      "acceptanceCriteria": [
+        "An operator can list merchants whose KYC document expires within 30 days",
+        "The list does not show document numbers or images",
+        "The change is delivered as a draft merge request with a Java stub and an ADR draft"
+      ]
+    },
+    {
+      "id": "WI-1184",
+      "title": "Export a daily ledger reconciliation for finance operations",
+      "description": "Finance operations need a daily export of unmatched ledger entries for Harbor Pay's internal clearing account. The export is a file stub in the draft merge request, not a real file transfer. Amounts in the sample are fictional.",
+      "acceptanceCriteria": [
+        "An operator can request a reconciliation export for a business date",
+        "Unmatched entries are listed with fictional sample amounts only",
+        "The change is delivered as a draft merge request with a Java stub and an ADR draft"
+      ]
+    }
+  ]
+}

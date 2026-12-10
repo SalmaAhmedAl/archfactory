@@ -1,0 +1,103 @@
+name: archfactory
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: archfactory-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-archfactory}
+      POSTGRES_USER: ${POSTGRES_USER:-archfactory}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-archfactory}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - archfactory-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-archfactory} -d ${POSTGRES_DB:-archfactory}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: archfactory-ollama
+    environment:
+      # Bind beyond loopback so other Compose services can call the local model.
+      OLLAMA_HOST: 0.0.0.0:11434
+    ports:
+      - "11434:11434"
+    volumes:
+      - archfactory-ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 15s
+
+  ollama-pull:
+    image: ollama/ollama:latest
+    container_name: archfactory-ollama-pull
+    # Share Ollama's network namespace and talk to 127.0.0.1. Some Docker bridge
+    # setups publish the host port but drop container-to-container traffic.
+    network_mode: "service:ollama"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://127.0.0.1:11434
+      ARCHFACTORY_AI_MODEL: ${ARCHFACTORY_AI_MODEL:-llama3.1:8b}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        MODEL="$${ARCHFACTORY_AI_MODEL:-llama3.1:8b}"
+        echo "Waiting for Ollama, then pulling $$MODEL"
+        i=0
+        until ollama list >/dev/null 2>&1; do
+          i=$$((i + 1))
+          if [ "$$i" -gt 60 ]; then
+            echo "Ollama did not become reachable"
+            exit 1
+          fi
+          sleep 2
+        done
+        ollama pull "$$MODEL"
+        echo "Model ready: $$MODEL"
+    restart: "no"
+
+  backend:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: archfactory-backend
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-archfactory}
+      POSTGRES_USER: ${POSTGRES_USER:-archfactory}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-archfactory}
+      OLLAMA_BASE_URL: http://ollama:11434
+      ARCHFACTORY_AI_MODEL: ${ARCHFACTORY_AI_MODEL:-llama3.1:8b}
+      ARCHFACTORY_DEMO_USER: ${ARCHFACTORY_DEMO_USER:-demo.architect}
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+
+  frontend:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: archfactory-frontend
+    ports:
+      - "8088:80"
+    depends_on:
+      - backend
+
+volumes:
+  archfactory-pg:
+  archfactory-ollama:

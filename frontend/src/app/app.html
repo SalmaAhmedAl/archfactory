@@ -1,0 +1,25 @@
+<header class="topbar">
+  <a class="brand" routerLink="/">
+    <span class="mark">AF</span>
+    <span>
+      <strong>ArchFactory</strong>
+      <small>the software factory that builds and reviews architecture</small>
+    </span>
+  </a>
+  <nav>
+    <a routerLink="/genui" routerLinkActive="active">Generative UI</a>
+    <a routerLink="/factory" routerLinkActive="active">Factory</a>
+    <a routerLink="/review" routerLinkActive="active">ADR review</a>
+    <a routerLink="/audit" routerLinkActive="active">Audit</a>
+  </nav>
+  <label class="actor">
+    <span>Actor</span>
+    <input [value]="api.actor()" (change)="onActor($event)" />
+  </label>
+</header>
+<main>
+  <router-outlet />
+</main>
+<footer class="footnote">
+  Local model only. A human approves every artifact. Nothing is merged or deployed.
+</footer>

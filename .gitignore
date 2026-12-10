@@ -1,0 +1,17 @@
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+target/
+node_modules/
+dist/
+.angular/
+.env
+*.log
+.DS_Store
+coverage/
+tmp/
+*.jar
+!backend/.mvn/wrapper/maven-wrapper.jar

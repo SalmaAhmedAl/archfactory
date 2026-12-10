@@ -1,0 +1,3 @@
+ArchFactory
+the software factory that builds and reviews architecture
+Local model only. A human approves every artifact. Nothing is merged or deployed.

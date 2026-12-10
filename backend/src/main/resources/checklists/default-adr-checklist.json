@@ -1,0 +1,37 @@
+{
+  "_note": "TEMPORARY PLACEHOLDER. Replace this file with the Architecture & R&D team's official ADR checklist before any real review. Scores produced with this file are for the ArchFactory demo only.",
+  "id": "default-adr-checklist",
+  "version": "0.1.0-placeholder",
+  "items": [
+    {
+      "id": "context",
+      "title": "Context",
+      "description": "The problem, the system it lives in, and the constraints that make a decision necessary.",
+      "scoringGuidance": "0 if the problem is missing. 3 if the problem is stated but constraints or scope are thin. 5 if a reader can see the problem, who is affected, and the constraints without guessing."
+    },
+    {
+      "id": "alternatives",
+      "title": "Alternatives",
+      "description": "Other options that were considered, with a reason each was set aside.",
+      "scoringGuidance": "0 if no alternative is named. 3 if alternatives are named without a reason to reject them. 5 if at least two alternatives include a concrete reason they were not chosen."
+    },
+    {
+      "id": "tradeoffs",
+      "title": "Trade-offs",
+      "description": "What the proposal improves and what it costs or risks.",
+      "scoringGuidance": "0 if the ADR only lists benefits. 3 if a cost is mentioned but not tied to the decision. 5 if benefits and costs are both specific."
+    },
+    {
+      "id": "security",
+      "title": "Security",
+      "description": "Data classification, authentication, authorization, tenant isolation, and handling of sensitive fields.",
+      "scoringGuidance": "Score 0 or 1 if security is deferred, missing, or says it will be handled later. Score at most 2 if data classification, authentication, authorization, or tenant isolation is missing. Score 5 only when those controls are concrete. A cache of payment or customer fields with no tenant isolation is a 0 or 1."
+    },
+    {
+      "id": "nfrs",
+      "title": "Non-functional requirements",
+      "description": "Measurable targets for latency, freshness, availability, capacity, and how they will be observed.",
+      "scoringGuidance": "Score 0 or 1 when targets are vague (for example 'should be fast' or 'reliable enough') and contain no numbers. Score at most 2 if latency, freshness, or availability has no measurable target. Score 5 only when the ADR states numeric targets."
+    }
+  ]
+}

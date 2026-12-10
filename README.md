@@ -2,6 +2,16 @@
 
 The software factory that builds and reviews architecture.
 
+## Vision
+
+Automate the software engineering lifecycle:
+
+- Requirements analysis
+- Architecture design and review
+- Development assistance
+- Code review
+- Quality and security validation
+
 ArchFactory is a local demo for a fintech Architecture & R&D team. An architect describes a screen, starts from a work item, or pastes an ADR. A **local** Ollama model drafts the artifact. A **human** approves or rejects it. Nothing is merged and nothing is deployed.
 
 This repository is an MVP. The checklist, the ADR template, Azure DevOps, and GitLab are placeholders. Search the repo for `TODO(real-integration)` and `TEMPORARY PLACEHOLDER` before using it for a real decision.

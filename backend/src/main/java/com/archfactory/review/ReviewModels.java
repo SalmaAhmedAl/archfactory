@@ -47,9 +47,12 @@ public final class ReviewModels {
                     review.getModelName(),
                     review.getChecklistId(),
                     review.getCreatedBy(),
-                    review.getCreatedAt(),
-                    review.getUpdatedAt());
+            review.getCreatedAt(),
+            review.getUpdatedAt());
         }
+    }
+
+    public record MeasuredReview(ReviewView view, com.archfactory.factory.RunMetrics metrics, boolean schemaValid, int errorCount) {
     }
 
     public record SampleAdr(String filename, String markdown) {

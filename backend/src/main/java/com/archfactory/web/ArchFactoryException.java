@@ -23,6 +23,14 @@ public class ArchFactoryException extends RuntimeException {
         return new ArchFactoryException(HttpStatus.NOT_FOUND, message);
     }
 
+    public static ArchFactoryException unauthorized(String message) {
+        return new ArchFactoryException(HttpStatus.UNAUTHORIZED, message);
+    }
+
+    public static ArchFactoryException forbidden(String message) {
+        return new ArchFactoryException(HttpStatus.FORBIDDEN, message);
+    }
+
     public static ArchFactoryException conflict(String message) {
         return new ArchFactoryException(HttpStatus.CONFLICT, message);
     }

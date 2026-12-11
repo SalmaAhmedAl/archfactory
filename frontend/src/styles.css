@@ -125,6 +125,9 @@ nav a.active { background: var(--pine); color: #f6f1e6; }
 .actor { display: grid; gap: 0.15rem; min-width: 12rem; margin: 0; }
 .actor span { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
 
+.check { display: flex; align-items: center; gap: 0.45rem; margin: 0; }
+.check input { width: auto; }
+
 main { width: min(1120px, calc(100% - 2rem)); margin: 1.4rem auto 3rem; }
 
 .footnote {

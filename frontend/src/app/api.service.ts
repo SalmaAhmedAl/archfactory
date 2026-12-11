@@ -73,6 +73,18 @@ export interface FactoryRun {
   errorMessage: string | null;
   linkedReviewId: string | null;
   createdAt: string;
+  automated?: boolean;
+  providerId?: string | null;
+  latencyMs?: number | null;
+  promptTokens?: number | null;
+  completionTokens?: number | null;
+  totalTokens?: number | null;
+  tokensEstimated?: boolean | null;
+  adrScore?: number | null;
+  schemaValid?: boolean | null;
+  errorCount?: number | null;
+  routingMode?: string | null;
+  routingRationale?: string | null;
 }
 
 export interface WorkItem {
@@ -105,6 +117,72 @@ export interface ApprovalView {
   resultingStatus: string;
   note: string;
   createdAt: string;
+}
+
+export interface BenchmarkResultRow {
+  id: string;
+  subject: string;
+  providerId: string;
+  modelName: string;
+  localModel: boolean;
+  latencyMs: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  tokensEstimated: boolean;
+  overallScore: number | null;
+  schemaValid: boolean | null;
+  errorCount: number;
+  finished: boolean;
+}
+
+export interface BenchmarkRunView {
+  id: string;
+  taskType: string;
+  dryRun: boolean;
+  selfBenchmark: boolean;
+  status: string;
+  createdAt: string;
+  results: BenchmarkResultRow[];
+  passRate: number;
+}
+
+export interface TrendPoint {
+  id: string;
+  providerId: string;
+  modelName: string;
+  overallScore: number | null;
+  schemaValid: boolean | null;
+  latencyMs: number;
+  totalTokens: number;
+  tokensEstimated: boolean;
+  createdAt: string;
+}
+
+export interface RoutingView {
+  routingMode: string;
+  activeProviderId: string;
+  activeModel: string;
+  activeLocal: boolean;
+  rationale: string;
+  autoProviderId: string;
+  autoModel: string;
+  autoRationale: string;
+}
+
+export interface ProviderView {
+  id: string;
+  kind: string;
+  model: string;
+  local: boolean;
+  approved: boolean;
+  selectable: boolean;
+}
+
+export interface BenchmarkBoard {
+  latestComparison: BenchmarkRunView | null;
+  archFactoryTrend: TrendPoint[];
+  routing: RoutingView;
 }
 
 const MODEL_TIMEOUT_MS = 300_000;
@@ -158,6 +236,10 @@ export class ApiService {
     return this.http.post<FactoryRun>('/api/factory/runs', { workItemId }, this.options());
   }
 
+  startAutomatedRun(workItemId: string, modelId?: string): Observable<FactoryRun> {
+    return this.http.post<FactoryRun>('/api/factory/runs/automated', { workItemId, modelId: modelId ?? 'auto' }, this.options());
+  }
+
   run(id: string): Observable<FactoryRun> {
     return this.http.get<FactoryRun>(`/api/factory/runs/${id}`);
   }
@@ -189,6 +271,28 @@ export class ApiService {
       { decision, reviewerName, comment },
       this.options(),
     );
+  }
+
+  providers(): Observable<ProviderView[]> {
+    return this.http.get<ProviderView[]>('/api/ai/providers');
+  }
+
+  routing(task = 'ADR_REVIEW'): Observable<RoutingView> {
+    return this.http.get<RoutingView>('/api/ai/routing', { params: { task } });
+  }
+
+  benchmarkBoard(): Observable<BenchmarkBoard> {
+    return this.http.get<BenchmarkBoard>('/api/benchmarks/board');
+  }
+
+  benchmarkTrend(): Observable<TrendPoint[]> {
+    return this.http.get<TrendPoint[]>('/api/benchmarks/trend', { params: { subject: 'ArchFactory' } });
+  }
+
+  startBenchmark(modelIds: string[], dryRun: boolean): Observable<BenchmarkRunView> {
+    return this.http
+      .post<BenchmarkRunView>('/api/benchmarks', { task: 'ADR_REVIEW', modelIds, dryRun }, this.options())
+      .pipe(timeout(MODEL_TIMEOUT_MS));
   }
 
   private options(): { headers: HttpHeaders } {

@@ -1,7 +1,7 @@
 import { Component, OnDestroy, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Subscription, switchMap, takeWhile, timer } from 'rxjs';
-import { ApiService, FactoryRun, WorkItem, errorMessage } from '../api.service';
+import { ApiService, FactoryRun, ReviewView, WorkItem, errorMessage } from '../api.service';
 import { ApprovalBar } from '../approval.bar';
 
 @Component({
@@ -30,6 +30,7 @@ import { ApprovalBar } from '../approval.bar';
         </ul>
       }
       <button type="button" (click)="start()" [disabled]="busy() || !workItemId()">Start factory run</button>
+      <button type="button" class="secondary" (click)="startAutomated()" [disabled]="busy() || !workItemId()">Run full automated pipeline</button>
       @if (error()) {
         <p class="error">{{ error() }}</p>
       }
@@ -59,6 +60,20 @@ import { ApprovalBar } from '../approval.bar';
         @if (current.mrUrl) {
           <p class="mr">{{ current.mrLabel }}<br /><code>{{ current.mrUrl }}</code></p>
         }
+        @if (current.automated || current.latencyMs != null || current.adrScore != null) {
+          <h3>Run metrics</h3>
+          <ul class="plain">
+            <li><span>Provider / model</span><span>{{ current.providerId || 'local' }} · {{ current.modelName }}</span></li>
+            <li><span>Latency</span><span>{{ current.latencyMs ?? '—' }} ms</span></li>
+            <li><span>Tokens</span><span>{{ current.totalTokens ?? '—' }} {{ current.tokensEstimated ? '(estimated)' : '' }}</span></li>
+            <li><span>ADR score</span><span>{{ current.adrScore ?? '—' }}</span></li>
+            <li><span>Schema</span><span>{{ current.schemaValid == null ? '—' : (current.schemaValid ? 'pass' : 'fail') }}</span></li>
+            <li><span>Router</span><span>{{ current.routingMode || 'default' }}</span></li>
+          </ul>
+          @if (current.routingRationale) {
+            <p class="note">{{ current.routingRationale }}</p>
+          }
+        }
       </section>
       @if (current.planMarkdown) {
         <section class="panel">
@@ -81,6 +96,14 @@ import { ApprovalBar } from '../approval.bar';
           </button>
           @if (current.linkedReviewId) {
             <p class="note">Linked review <a [routerLink]="['/review']" [queryParams]="{ id: current.linkedReviewId }">{{ current.linkedReviewId }}</a></p>
+            @if (linkedReview(); as review) {
+              <p>Score {{ review.overallScore }} · {{ review.summary }}</p>
+              <ul class="plain">
+                @for (item of review.items; track item.itemId) {
+                  <li><span>{{ item.title }}</span><span>{{ item.score }}</span></li>
+                }
+              </ul>
+            }
           }
         </section>
       }
@@ -97,6 +120,7 @@ export class FactoryPage implements OnDestroy {
   protected readonly busy = signal(false);
   protected readonly reviewBusy = signal(false);
   protected readonly error = signal('');
+  protected readonly linkedReview = signal<ReviewView | null>(null);
 
   constructor() {
     this.api.workItems().subscribe({
@@ -123,9 +147,21 @@ export class FactoryPage implements OnDestroy {
   }
 
   protected start(): void {
+    this.launch(false);
+  }
+
+  protected startAutomated(): void {
+    this.launch(true);
+  }
+
+  private launch(automated: boolean): void {
     this.busy.set(true);
     this.error.set('');
-    this.api.startRun(this.workItemId()).subscribe({
+    this.linkedReview.set(null);
+    const request = automated
+      ? this.api.startAutomatedRun(this.workItemId(), 'auto')
+      : this.api.startRun(this.workItemId());
+    request.subscribe({
       next: (run) => {
         this.run.set(run);
         this.watch(run.id);
@@ -147,7 +183,8 @@ export class FactoryPage implements OnDestroy {
     this.api.submitRunToReview(current.id).subscribe({
       next: (review) => {
         this.reviewBusy.set(false);
-        this.run.set({ ...current, linkedReviewId: review.id });
+        this.run.set({ ...current, linkedReviewId: review.id, adrScore: review.overallScore, schemaValid: true });
+        this.linkedReview.set(review);
       },
       error: (err: unknown) => {
         this.reviewBusy.set(false);
@@ -174,11 +211,22 @@ export class FactoryPage implements OnDestroy {
         next: (run) => {
           this.run.set(run);
           this.busy.set(run.status === 'RUNNING');
+          this.loadReview(run.linkedReviewId);
         },
         error: (err: unknown) => {
           this.busy.set(false);
           this.error.set(errorMessage(err));
         },
       });
+  }
+
+  private loadReview(id: string | null): void {
+    if (!id || this.linkedReview()?.id === id) {
+      return;
+    }
+    this.api.review(id).subscribe({
+      next: (review) => this.linkedReview.set(review),
+      error: () => this.linkedReview.set(null),
+    });
   }
 }

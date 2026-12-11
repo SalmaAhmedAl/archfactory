@@ -26,6 +26,11 @@ import { RouterLink } from '@angular/router';
         <h2>ADR review</h2>
         <p>Score the sample ADR, or the draft the factory just wrote. Security and non-functional gaps are meant to show.</p>
       </a>
+      <a routerLink="/benchmark">
+        <span>Compare</span>
+        <h2>Benchmark</h2>
+        <p>Run the same ADR task across models. ArchFactory's own scores stay on the board, and the router can follow them.</p>
+      </a>
     </section>
     <p class="quiet">Every model call is hashed into an append-only audit log. Open the <a routerLink="/audit">audit viewer</a> after you try a feature.</p>
   `,

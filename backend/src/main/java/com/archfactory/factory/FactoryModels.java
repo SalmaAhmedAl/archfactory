@@ -15,7 +15,13 @@ public final class FactoryModels {
     private FactoryModels() {
     }
 
-    public record StartRunRequest(@NotBlank @Size(max = 40) String workItemId) {
+    public record StartRunRequest(
+            @NotBlank @Size(max = 40) String workItemId,
+            @Size(max = 80) String modelId
+    ) {
+        public StartRunRequest(String workItemId) {
+            this(workItemId, null);
+        }
     }
 
     public record StepView(String name, String status, String detail, OffsetDateTime at) {
@@ -34,7 +40,8 @@ public final class FactoryModels {
             String codeStub,
             String adrDraft,
             DraftMergeRequest mergeRequest,
-            DecisionStatus status
+            DecisionStatus status,
+            RunMetrics metrics
     ) {
     }
 
@@ -55,7 +62,19 @@ public final class FactoryModels {
             String errorMessage,
             UUID linkedReviewId,
             OffsetDateTime createdAt,
-            OffsetDateTime updatedAt
+            OffsetDateTime updatedAt,
+            boolean automated,
+            String providerId,
+            Long latencyMs,
+            Integer promptTokens,
+            Integer completionTokens,
+            Integer totalTokens,
+            Boolean tokensEstimated,
+            Double adrScore,
+            Boolean schemaValid,
+            Integer errorCount,
+            String routingMode,
+            String routingRationale
     ) {
     }
 }

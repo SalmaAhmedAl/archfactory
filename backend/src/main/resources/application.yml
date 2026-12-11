@@ -51,6 +51,15 @@ archfactory:
   actor-header: X-Archfactory-Actor
   ai:
     model: ${ARCHFACTORY_AI_MODEL:llama3.1:8b}
+    allow-external-providers: ${ARCHFACTORY_ALLOW_EXTERNAL_PROVIDERS:false}
+    routing-mode: ${ARCHFACTORY_AI_ROUTING_MODE:default}
+    ollama-base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+  webhooks:
+    enabled: ${ARCHFACTORY_WEBHOOKS_ENABLED:false}
+    # TODO(real-integration): replace the shared secret with provider HMAC signature verification.
+    secret: ${ARCHFACTORY_WEBHOOK_SECRET:}
+  mcp:
+    enabled: ${ARCHFACTORY_MCP_ENABLED:false}
   ado:
     mode: ${ARCHFACTORY_ADO_MODE:mock}
     organization: ${AZURE_DEVOPS_ORG:}

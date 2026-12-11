@@ -8,4 +8,6 @@ import java.util.UUID;
 public interface FactoryRunRepository extends JpaRepository<FactoryRun, UUID> {
 
     List<FactoryRun> findAllByOrderByCreatedAtDesc();
+
+    java.util.Optional<FactoryRun> findByWebhookDeliveryId(String webhookDeliveryId);
 }

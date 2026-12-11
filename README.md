@@ -57,7 +57,7 @@ flowchart LR
 | Azure DevOps | `com.archfactory.integration.ado` | Mock client, plus a non-calling REST stub |
 | GitLab | `com.archfactory.integration.gitlab` | Simulated draft MR, plus a non-calling REST stub |
 
-A longer note is in [docs/architecture.md](docs/architecture.md). ADRs for the MVP itself:
+A longer note is in [docs/architecture/overview.md](docs/architecture/overview.md). ADRs for the MVP itself:
 
 - [docs/adr/0001-modular-monolith.md](docs/adr/0001-modular-monolith.md)
 - [docs/adr/0002-local-only-ai.md](docs/adr/0002-local-only-ai.md)
@@ -126,8 +126,39 @@ The day-to-day demo path is Compose for Postgres and Ollama, then Maven and `npm
 | `AZURE_DEVOPS_ORG` / `AZURE_DEVOPS_PROJECT` / `AZURE_DEVOPS_PAT` | empty | Read-only PAT, only after the stub is implemented |
 | `ARCHFACTORY_GITLAB_MODE` | `simulated` | `rest` selects the non-calling stub |
 | `GITLAB_BASE_URL` / `GITLAB_PROJECT_ID` / `GITLAB_TOKEN` | empty | Sandbox token without merge permission, only after the stub is implemented |
+| `ARCHFACTORY_AI_ROUTING_MODE` | `default` | `auto` lets the router pick the best approved model from benchmark history. Empty history falls back to the local default |
+| `ARCHFACTORY_ALLOW_EXTERNAL_PROVIDERS` | `false` | External providers also need `approved=true`. A blocked call is audited and the prompt is not sent |
+| `ARCHFACTORY_WEBHOOKS_ENABLED` | `false` | `POST /api/factory/webhooks/work-item`. Off returns 404 |
+| `ARCHFACTORY_WEBHOOK_SECRET` | empty | Temporary shared secret. `TODO(real-integration)`: provider HMAC. An empty secret never means allow |
+| `ARCHFACTORY_MCP_ENABLED` | `false` | Read-only MCP at `POST /mcp`. Off returns 404 |
 
 Copy [`.env.example`](.env.example). Do not commit a filled-in `.env`.
+
+### Automated factory, benchmarks, and Cursor MCP
+
+The manual factory button is unchanged. **Run full automated pipeline** calls `POST /api/factory/runs/automated` and, without further clicks, loads the work item, drafts the plan, Java stub, and ADR, scores the ADR, records latency and tokens, opens a simulated draft merge request, and stops at `PENDING_APPROVAL`.
+
+`POST /api/factory/webhooks/work-item` does the same loop only when `ARCHFACTORY_WEBHOOKS_ENABLED=true` and the shared secret matches. The handler is marked `TODO(real-integration)` for real HMAC verification.
+
+The AI gateway remains the only path to a model. `RoutingAiGateway` chooses among configured local Ollama models. A `compatible-http` provider (Grok, OpenAI, LiteLLM, or another chat-completions server) is called only when `ARCHFACTORY_ALLOW_EXTERNAL_PROVIDERS=true` and that provider's `approved` is true. Otherwise the call is rejected with `AI_PROVIDER_BLOCKED` before any socket opens.
+
+The Benchmark screen compares two or more models on latency, tokens, ADR score, and schema pass rate. Dry-run is deterministic and does not call a model. Every factory ADR is also recorded with subject `ArchFactory`, and the screen shows that score over time. Routing mode `auto` reads those scores and pass rates and selects the best currently approved model, falling back to local Ollama when there is no history. `GET /api/ai/routing` shows the choice and the rationale. The decision is appended to `audit_event` as hashes, not prompt text.
+
+Generative UI can render the same comparison with the existing allow-list (`kpiCard`, `table`, `barChart`, `pieChart`).
+
+Cursor can use ArchFactory as a read-only MCP server when the flag is on and the API is on loopback. Add this to `.cursor/mcp.json` in the project you have open (do not commit a secret):
+
+```json
+{
+  "mcpServers": {
+    "archfactory": {
+      "url": "http://127.0.0.1:8080/mcp"
+    }
+  }
+}
+```
+
+Tools: `get_adr_checklist`, `score_adr_readonly`, `list_benchmark_results`, `get_self_benchmark_trend`, `get_routing_recommendation`. There is no approve, merge, or factory-start tool. `score_adr_readonly` does not insert an `adr_review` row. If Cursor only accepts a stdio server, point a local stdio-to-HTTP proxy at that same URL. The server still refuses writes.
 
 ### Placeholders and TODOs
 
@@ -189,9 +220,15 @@ Backend tests use a fake AI gateway. They do not start Ollama or Postgres. `mvn 
 | POST | `/api/genui/specs/{id}/refine` | New version |
 | GET | `/api/genui/specs/{id}/versions` | |
 | POST | `/api/factory/runs` | `{ "workItemId": "WI-1042" }`, returns 202 while steps run |
+| POST | `/api/factory/runs/automated` | Same body, optional `modelId` (`auto` or a provider id). Stops at `PENDING_APPROVAL` |
+| POST | `/api/factory/webhooks/work-item` | Flag off by default. 404 until `ARCHFACTORY_WEBHOOKS_ENABLED=true` |
 | GET | `/api/factory/runs/{id}` | Poll until status is not `RUNNING` |
 | POST | `/api/factory/runs/{id}/submit-review` | Sends the ADR draft through feature 1 |
 | GET | `/api/factory/work-items` | Mocked work items |
+| POST | `/api/benchmarks` | `{ "task": "ADR_REVIEW", "modelIds": ["a", "b"], "dryRun": true }` |
+| GET | `/api/benchmarks`, `/api/benchmarks/{id}`, `/api/benchmarks/trend`, `/api/benchmarks/board` | Comparison, ArchFactory trend, router snapshot |
+| GET | `/api/ai/providers`, `/api/ai/routing` | Configured models and the current recommendation. No API keys |
+| POST | `/mcp` | Read-only MCP. 404 until `ARCHFACTORY_MCP_ENABLED=true` |
 | POST | `/api/approvals/{type}/{id}` | `type` is `REVIEW`, `GENUI_SPEC`, or `FACTORY_RUN`. Body: `decision` `APPROVE` or `REJECT`, `reviewerName`, `comment` |
 | GET | `/api/audit` | Optional `module` filter |
 
@@ -236,7 +273,7 @@ flowchart LR
 | Azure DevOps | `com.archfactory.integration.ado` | عميل وهمي، وكعب REST لا يتصل بالخارج |
 | GitLab | `com.archfactory.integration.gitlab` | طلب دمج وهمي، وكعب REST لا يتصل بالخارج |
 
-التفاصيل في [docs/architecture.md](docs/architecture.md). قرارات النسخة الأولية:
+التفاصيل في [docs/architecture/overview.md](docs/architecture/overview.md). قرارات النسخة الأولية:
 
 - [docs/adr/0001-modular-monolith.md](docs/adr/0001-modular-monolith.md)
 - [docs/adr/0002-local-only-ai.md](docs/adr/0002-local-only-ai.md)
@@ -305,8 +342,39 @@ docker compose --profile app up --build
 | `AZURE_DEVOPS_ORG` / `AZURE_DEVOPS_PROJECT` / `AZURE_DEVOPS_PAT` | فارغ | رمز قراءة فقط، بعد تنفيذ الكعب |
 | `ARCHFACTORY_GITLAB_MODE` | `simulated` | القيمة `rest` تختار الكعب الذي لا يتصل |
 | `GITLAB_BASE_URL` / `GITLAB_PROJECT_ID` / `GITLAB_TOKEN` | فارغ | رمز لمستودع تجريبي بلا صلاحية دمج، بعد تنفيذ الكعب |
+| `ARCHFACTORY_AI_ROUTING_MODE` | `default` | القيمة `auto` تختار أفضل نموذج معتمد من سجل المقارنة. بلا تاريخ يرجع إلى النموذج المحلي |
+| `ARCHFACTORY_ALLOW_EXTERNAL_PROVIDERS` | `false` | المزود الخارجي يحتاج أيضًا `approved=true`. النداء المرفوض يُدقَّق ولا يُرسَل النص |
+| `ARCHFACTORY_WEBHOOKS_ENABLED` | `false` | `POST /api/factory/webhooks/work-item`. الإطفاء يعيد 404 |
+| `ARCHFACTORY_WEBHOOK_SECRET` | فارغ | سر مشترك مؤقت. `TODO(real-integration)`: توقيع HMAC. السر الفارغ لا يعني السماح |
+| `ARCHFACTORY_MCP_ENABLED` | `false` | MCP للقراءة فقط على `POST /mcp`. الإطفاء يعيد 404 |
 
 انسخ [`.env.example`](.env.example). لا ترفع ملف `.env` معبأً.
+
+### المصنع الآلي والمقارنة وCursor MCP
+
+زر المصنع اليدوي لم يتغير. زر **Run full automated pipeline** يستدعي `POST /api/factory/runs/automated` ومن غير نقرات إضافية يحمّل عنصر العمل، ويكتب الخطة وهيكل Java ومسودة السجل، ويحسب درجة السجل، ويسجّل الكمون والرموز، ويفتح طلب دمج محاكى، ويتوقف عند `PENDING_APPROVAL`.
+
+`POST /api/factory/webhooks/work-item` يشغّل الحلقة نفسها فقط إذا كان `ARCHFACTORY_WEBHOOKS_ENABLED=true` وطابق السر المشترك. المعالج معلّم بـ `TODO(real-integration)` للتحقق الحقيقي بتوقيع HMAC.
+
+بوابة الذكاء تبقى المسار الوحيد إلى أي نموذج. `RoutingAiGateway` يختار بين نماذج Ollama المحلية. مزود `compatible-http` (مثل Grok أو OpenAI أو LiteLLM) لا يُستدعى إلا إذا كان `ARCHFACTORY_ALLOW_EXTERNAL_PROVIDERS=true` و`approved=true` لذلك المزود. غير ذلك يُرفض النداء بالإجراء `AI_PROVIDER_BLOCKED` قبل فتح أي اتصال.
+
+شاشة Benchmark تقارن نموذجين أو أكثر في الكمون والرموز ودرجة السجل ونسبة سلامة المخطط. التشغيل الجاف حتمي ولا يستدعي نموذجًا. كل سجل قرار ينتجه المصنع يُسجَّل أيضًا بالموضوع `ArchFactory`، والشاشة تعرض الدرجة عبر الزمن. وضع التوجيه `auto` يقرأ هذه الدرجات ونسبة النجاح ويختار أفضل نموذج معتمد حاليًا، ويرجع إلى Ollama المحلي إذا لم يوجد تاريخ. `GET /api/ai/routing` يعرض الاختيار والتفسير. القرار يُضاف إلى `audit_event` بصمات لا نص الطلب.
+
+الواجهة التوليدية تستطيع رسم المقارنة نفسها بالقائمة المسموحة (`kpiCard` و`table` و`barChart` و`pieChart`).
+
+يستطيع Cursor استخدام ArchFactory كخادم MCP للقراءة فقط عندما يكون العلم مضاءً والواجهة على الاسترجاع المحلي. أضف هذا إلى `.cursor/mcp.json` في المشروع المفتوح (لا ترفع سرًا):
+
+```json
+{
+  "mcpServers": {
+    "archfactory": {
+      "url": "http://127.0.0.1:8080/mcp"
+    }
+  }
+}
+```
+
+الأدوات: `get_adr_checklist` و`score_adr_readonly` و`list_benchmark_results` و`get_self_benchmark_trend` و`get_routing_recommendation`. لا توجد أداة اعتماد أو دمج أو بدء مصنع. `score_adr_readonly` لا تدرج صف `adr_review`. إذا كان Cursor لا يقبل إلا خادم stdio، وجّه وكيلًا محليًا من stdio إلى HTTP نحو العنوان نفسه. الخادم يرفض الكتابة في الحالتين.
 
 ### العناصر المؤقتة ومواضع TODO
 
@@ -368,9 +436,15 @@ cd frontend && npm run build
 | POST | `/api/genui/specs/{id}/refine` | إصدار جديد |
 | GET | `/api/genui/specs/{id}/versions` | |
 | POST | `/api/factory/runs` | الجسم `{ "workItemId": "WI-1042" }`، والاستجابة 202 أثناء الخطوات |
+| POST | `/api/factory/runs/automated` | الجسم نفسه، و`modelId` اختياري (`auto` أو معرّف مزود). يتوقف عند `PENDING_APPROVAL` |
+| POST | `/api/factory/webhooks/work-item` | مطفأ افتراضيًا. 404 حتى `ARCHFACTORY_WEBHOOKS_ENABLED=true` |
 | GET | `/api/factory/runs/{id}` | كرر الطلب حتى تخرج الحالة من `RUNNING` |
 | POST | `/api/factory/runs/{id}/submit-review` | يرسل مسودة السجل إلى المراجعة |
 | GET | `/api/factory/work-items` | عناصر العمل الوهمية |
+| POST | `/api/benchmarks` | `{ "task": "ADR_REVIEW", "modelIds": ["a", "b"], "dryRun": true }` |
+| GET | `/api/benchmarks` و`/api/benchmarks/{id}` و`/api/benchmarks/trend` و`/api/benchmarks/board` | المقارنة، واتجاه ArchFactory، ولقطة الموجّه |
+| GET | `/api/ai/providers` و`/api/ai/routing` | النماذج المضبوطة والتوصية الحالية. بلا مفاتيح |
+| POST | `/mcp` | MCP للقراءة فقط. 404 حتى `ARCHFACTORY_MCP_ENABLED=true` |
 | POST | `/api/approvals/{type}/{id}` | النوع `REVIEW` أو `GENUI_SPEC` أو `FACTORY_RUN`. الجسم: `decision` بقيمة `APPROVE` أو `REJECT`، و`reviewerName`، و`comment` |
 | GET | `/api/audit` | تصفية اختيارية بـ `module` |
 

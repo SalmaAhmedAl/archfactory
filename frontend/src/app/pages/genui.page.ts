@@ -3,6 +3,7 @@ import { JsonPipe } from '@angular/common';
 import { ApiService, SpecView, errorMessage } from '../api.service';
 import { ApprovalBar } from '../approval.bar';
 import { SpecRenderer } from '../genui/spec-renderer';
+import { benchmarkComparisonSpec, qualityTrendSpec } from '../benchmark/benchmark-spec';
 
 const EXAMPLE =
   'A dashboard of ADR review scores per team with a status filter and a table of pending board decisions';
@@ -20,6 +21,7 @@ const EXAMPLE =
       <div class="row">
         <button type="button" (click)="generate()" [disabled]="busy()">Generate screen</button>
         <button type="button" class="secondary" (click)="useExample()">Use the demo sentence</button>
+        <button type="button" class="secondary" (click)="renderBenchmark()" [disabled]="busy()">Render benchmark comparison</button>
       </div>
       @if (busy()) {
         <p class="note">Asking the local model for a UI spec. Invalid JSON is sent back for up to two retries.</p>
@@ -49,7 +51,11 @@ const EXAMPLE =
             }
           </div>
         }
-        <app-approval type="GENUI_SPEC" [targetId]="spec.id" [status]="spec.status" (decided)="onDecided($event)" />
+        @if (spec.id !== 'local-benchmark') {
+          <app-approval type="GENUI_SPEC" [targetId]="spec.id" [status]="spec.status" (decided)="onDecided($event)" />
+        } @else {
+          <p class="note">This comparison is rendered locally from benchmark data. It is not stored and it is not an approval.</p>
+        }
       </section>
     }
   `,
@@ -74,6 +80,39 @@ export class GenUiPage {
 
   protected useExample(): void {
     this.description.set(EXAMPLE);
+  }
+
+  protected renderBenchmark(): void {
+    this.busy.set(true);
+    this.error.set('');
+    this.api.benchmarkBoard().subscribe({
+      next: (board) => {
+        const rows = board.latestComparison?.results ?? [];
+        const spec = rows.length > 0 ? benchmarkComparisonSpec(rows) : qualityTrendSpec(board.archFactoryTrend);
+        if (spec.components.length === 0 || (rows.length === 0 && board.archFactoryTrend.length === 0)) {
+          this.busy.set(false);
+          this.error.set('No benchmark rows yet. Run a comparison from the Benchmark screen.');
+          return;
+        }
+        this.current.set({
+          id: 'local-benchmark',
+          lineageId: 'local-benchmark',
+          version: 1,
+          prompt: 'Benchmark comparison',
+          spec,
+          status: 'PENDING_APPROVAL',
+          modelName: 'local-renderer',
+          createdBy: this.api.actor(),
+          createdAt: new Date().toISOString(),
+        });
+        this.versions.set([]);
+        this.busy.set(false);
+      },
+      error: (err: unknown) => {
+        this.busy.set(false);
+        this.error.set(errorMessage(err));
+      },
+    });
   }
 
   protected generate(): void {

@@ -1,6 +1,7 @@
 package com.archfactory.factory;
 
 import com.archfactory.ai.AiCall;
+import com.archfactory.ai.AiCompletion;
 import com.archfactory.ai.AiGateway;
 import com.archfactory.audit.AuditCommand;
 import com.archfactory.audit.AuditSink;
@@ -71,17 +72,25 @@ public class FactoryPipeline {
                 item.id() + "\n" + item.title(), item.title(), "SUCCESS"));
         onStep.accept(FactoryModels.StepView.ok("FETCH_WORK_ITEM", "Loaded " + item.id() + " — " + item.title()));
 
-        String plan = clip(JsonPayloads.stripFence(aiGateway.complete(
-                new AiCall("factory", "FACTORY_PLAN", actor, workItemId, FactoryPrompts.plan(item), false))));
+        RunMetrics metrics = RunMetrics.empty();
+        AiCompletion planCompletion = aiGateway.completeMeasured(new AiCall(
+                "factory", "FACTORY_PLAN", actor, workItemId, FactoryPrompts.plan(item), false, null, "FACTORY"));
+        metrics = metrics.plus(planCompletion);
+        String pinned = planCompletion.providerId();
+        String plan = clip(JsonPayloads.stripFence(planCompletion.content()));
         onStep.accept(FactoryModels.StepView.ok("GENERATE_PLAN", "Implementation plan generated"));
 
-        String code = clip(CODE_HEADER + JsonPayloads.stripFence(aiGateway.complete(
-                new AiCall("factory", "FACTORY_CODE", actor, workItemId, FactoryPrompts.code(item, plan), false))));
+        AiCompletion codeCompletion = aiGateway.completeMeasured(new AiCall(
+                "factory", "FACTORY_CODE", actor, workItemId, FactoryPrompts.code(item, plan), false, pinned, "FACTORY"));
+        metrics = metrics.plus(codeCompletion);
+        String code = clip(CODE_HEADER + JsonPayloads.stripFence(codeCompletion.content()));
         onStep.accept(FactoryModels.StepView.ok("GENERATE_CODE", "Java stub generated"));
 
         String template = templates.load();
-        String adr = clip(ADR_BANNER + JsonPayloads.stripFence(aiGateway.complete(
-                new AiCall("factory", "FACTORY_ADR", actor, workItemId, FactoryPrompts.adr(item, plan, template), false))));
+        AiCompletion adrCompletion = aiGateway.completeMeasured(new AiCall(
+                "factory", "FACTORY_ADR", actor, workItemId, FactoryPrompts.adr(item, plan, template), false, pinned, "FACTORY"));
+        metrics = metrics.plus(adrCompletion);
+        String adr = clip(ADR_BANNER + JsonPayloads.stripFence(adrCompletion.content()));
         onStep.accept(FactoryModels.StepView.ok("GENERATE_ADR", "ADR draft generated"));
 
         String branch = "archfactory/" + item.id().toLowerCase(Locale.ROOT) + "-" + UUID.randomUUID().toString().substring(0, 8);
@@ -100,7 +109,7 @@ public class FactoryPipeline {
                 "factory", "FACTORY_OPEN_DRAFT_MR", actor, workItemId, null,
                 branch, mergeRequest.url(), "SUCCESS"));
         onStep.accept(FactoryModels.StepView.ok("OPEN_DRAFT_MR", mergeRequest.label() + " " + mergeRequest.url()));
-        return new FactoryModels.FactoryResult(item, plan, code, adr, mergeRequest, DecisionStatus.PENDING_APPROVAL);
+        return new FactoryModels.FactoryResult(item, plan, code, adr, mergeRequest, DecisionStatus.PENDING_APPROVAL, metrics);
     }
 
     private static String clip(String value) {

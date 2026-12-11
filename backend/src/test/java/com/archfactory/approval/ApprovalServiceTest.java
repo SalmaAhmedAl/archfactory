@@ -4,6 +4,7 @@ import com.archfactory.common.DecisionStatus;
 import com.archfactory.factory.FactoryModels;
 import com.archfactory.factory.FactoryRun;
 import com.archfactory.factory.FactoryRunRepository;
+import com.archfactory.factory.RunMetrics;
 import com.archfactory.genui.UiSpecRepository;
 import com.archfactory.integration.ado.WorkItem;
 import com.archfactory.integration.gitlab.DraftMergeRequest;
@@ -90,7 +91,8 @@ class ApprovalServiceTest {
                         false,
                         List.of("GeneratedStub.java"),
                         "SIMULATED draft merge request. This URL is not a real GitLab merge request and it is never merged."),
-                DecisionStatus.PENDING_APPROVAL));
+                DecisionStatus.PENDING_APPROVAL,
+                RunMetrics.empty()));
         when(runs.findById(run.getId())).thenReturn(Optional.of(run));
 
         ApprovalModels.ApprovalView view = service.decide(

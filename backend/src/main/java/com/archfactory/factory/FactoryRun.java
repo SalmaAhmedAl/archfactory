@@ -63,6 +63,45 @@ public class FactoryRun {
     @Column(name = "linked_review_id")
     private UUID linkedReviewId;
 
+    @Column(name = "automated")
+    private Boolean automated;
+
+    @Column(name = "provider_id", length = 100)
+    private String providerId;
+
+    @Column(name = "latency_ms")
+    private Long latencyMs;
+
+    @Column(name = "prompt_tokens")
+    private Integer promptTokens;
+
+    @Column(name = "completion_tokens")
+    private Integer completionTokens;
+
+    @Column(name = "total_tokens")
+    private Integer totalTokens;
+
+    @Column(name = "tokens_estimated")
+    private Boolean tokensEstimated;
+
+    @Column(name = "adr_score")
+    private Double adrScore;
+
+    @Column(name = "schema_valid")
+    private Boolean schemaValid;
+
+    @Column(name = "error_count")
+    private Integer errorCount;
+
+    @Column(name = "routing_mode", length = 40)
+    private String routingMode;
+
+    @Column(name = "routing_rationale", columnDefinition = "text")
+    private String routingRationale;
+
+    @Column(name = "webhook_delivery_id", length = 120)
+    private String webhookDeliveryId;
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
@@ -117,6 +156,34 @@ public class FactoryRun {
 
     public void linkReview(UUID reviewId) {
         this.linkedReviewId = reviewId;
+        this.updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+
+    public void markAutomated(String deliveryId) {
+        this.automated = Boolean.TRUE;
+        if (deliveryId != null && !deliveryId.isBlank()) {
+            this.webhookDeliveryId = deliveryId.length() <= 120 ? deliveryId : deliveryId.substring(0, 120);
+        }
+        this.updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
+
+    public void applyMetrics(RunMetrics metrics, Double score, Boolean schemaValid, Integer errorCount) {
+        if (metrics != null) {
+            this.providerId = metrics.providerId();
+            if (metrics.modelName() != null && !metrics.modelName().isBlank()) {
+                this.modelName = metrics.modelName();
+            }
+            this.latencyMs = metrics.latencyMs();
+            this.promptTokens = metrics.promptTokens();
+            this.completionTokens = metrics.completionTokens();
+            this.totalTokens = metrics.totalTokens();
+            this.tokensEstimated = metrics.tokensEstimated();
+            this.routingMode = metrics.routingMode();
+            this.routingRationale = metrics.routingRationale();
+        }
+        this.adrScore = score;
+        this.schemaValid = schemaValid;
+        this.errorCount = errorCount;
         this.updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
@@ -185,6 +252,58 @@ public class FactoryRun {
 
     public UUID getLinkedReviewId() {
         return linkedReviewId;
+    }
+
+    public boolean isAutomated() {
+        return Boolean.TRUE.equals(automated);
+    }
+
+    public String getProviderId() {
+        return providerId;
+    }
+
+    public Long getLatencyMs() {
+        return latencyMs;
+    }
+
+    public Integer getPromptTokens() {
+        return promptTokens;
+    }
+
+    public Integer getCompletionTokens() {
+        return completionTokens;
+    }
+
+    public Integer getTotalTokens() {
+        return totalTokens;
+    }
+
+    public Boolean getTokensEstimated() {
+        return tokensEstimated;
+    }
+
+    public Double getAdrScore() {
+        return adrScore;
+    }
+
+    public Boolean getSchemaValid() {
+        return schemaValid;
+    }
+
+    public Integer getErrorCount() {
+        return errorCount;
+    }
+
+    public String getRoutingMode() {
+        return routingMode;
+    }
+
+    public String getRoutingRationale() {
+        return routingRationale;
+    }
+
+    public String getWebhookDeliveryId() {
+        return webhookDeliveryId;
     }
 
     public OffsetDateTime getCreatedAt() {

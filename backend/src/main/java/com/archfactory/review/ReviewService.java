@@ -1,7 +1,9 @@
 package com.archfactory.review;
 
 import com.archfactory.ai.AiCall;
+import com.archfactory.ai.AiCompletion;
 import com.archfactory.ai.AiGateway;
+import com.archfactory.factory.RunMetrics;
 import com.archfactory.audit.AuditCommand;
 import com.archfactory.audit.AuditSink;
 import com.archfactory.audit.Sha256Hex;
@@ -46,6 +48,67 @@ public class ReviewService {
     }
 
     public ReviewModels.ReviewView create(String markdown, String actor) {
+        return create(markdown, actor, null);
+    }
+
+    public ReviewModels.ReviewView create(String markdown, String actor, String modelId) {
+        return createMeasured(markdown, actor, modelId).view();
+    }
+
+    public ReviewModels.MeasuredReview createMeasured(String markdown, String actor, String modelId) {
+        Scored scored = score(markdown, actor, modelId);
+        ReviewModels.ReviewScore score = scored.outcome().score();
+        String resultJson = write(score);
+        String model = modelName(scored.metrics());
+        AdrReview review = reviews.save(AdrReview.pending(
+                ReviewModels.titleFrom(scored.body()),
+                scored.body(),
+                scored.checklist().id(),
+                score.overallScore(),
+                resultJson,
+                model,
+                actor));
+        embeddings.save(AdrEmbedding.placeholder(review.getId(), Sha256Hex.ofNullable(scored.body())));
+        auditSink.append(AuditCommand.of(
+                "review",
+                "REVIEW_PERSISTED",
+                actor,
+                review.getId().toString(),
+                model,
+                scored.body(),
+                resultJson,
+                "SUCCESS"));
+        return new ReviewModels.MeasuredReview(ReviewModels.ReviewView.from(review, score), scored.metrics(), true, 0);
+    }
+
+    public ReviewModels.MeasuredReview scoreReadonly(String markdown, String actor, String modelId) {
+        Scored scored = score(markdown, actor, modelId);
+        String resultJson = write(scored.outcome().score());
+        auditSink.append(AuditCommand.of(
+                "review",
+                "REVIEW_SCORE_READONLY",
+                actor,
+                null,
+                modelName(scored.metrics()),
+                Integer.toString(scored.body().length()),
+                resultJson,
+                "SUCCESS"));
+        ReviewModels.ReviewView view = new ReviewModels.ReviewView(
+                null,
+                ReviewModels.titleFrom(scored.body()),
+                null,
+                scored.outcome().score().overallScore(),
+                scored.outcome().score().summary(),
+                scored.outcome().score().items(),
+                modelName(scored.metrics()),
+                scored.checklist().id(),
+                actor,
+                null,
+                null);
+        return new ReviewModels.MeasuredReview(view, scored.metrics(), true, 0);
+    }
+
+    private Scored score(String markdown, String actor, String modelId) {
         String body = markdown == null ? "" : markdown.trim();
         if (body.isEmpty()) {
             throw ArchFactoryException.badRequest("markdown is required");
@@ -54,9 +117,13 @@ public class ReviewService {
         String prompt = ReviewPrompts.initial(checklist, body);
         ReviewResponseValidator.Outcome outcome = null;
         String lastRaw = "";
+        RunMetrics metrics = RunMetrics.empty();
         for (int attempt = 0; attempt < 2; attempt++) {
             String action = attempt == 0 ? "REVIEW_SCORE" : "REVIEW_SCORE_RETRY";
-            lastRaw = aiGateway.complete(new AiCall("review", action, actor, null, prompt, true));
+            AiCompletion completion = aiGateway.completeMeasured(new AiCall(
+                    "review", action, actor, null, prompt, true, modelId, "ADR_REVIEW"));
+            metrics = metrics.plus(completion);
+            lastRaw = completion.content();
             outcome = validator.parse(lastRaw, checklist);
             if (outcome.ok()) {
                 break;
@@ -67,27 +134,15 @@ public class ReviewService {
             String errors = outcome == null ? "empty model response" : outcome.errorText();
             throw ArchFactoryException.badGateway("The local model did not return a valid review. " + errors);
         }
-        ReviewModels.ReviewScore score = outcome.score();
-        String resultJson = write(score);
-        AdrReview review = reviews.save(AdrReview.pending(
-                ReviewModels.titleFrom(body),
-                body,
-                checklist.id(),
-                score.overallScore(),
-                resultJson,
-                properties.getAi().getModel(),
-                actor));
-        embeddings.save(AdrEmbedding.placeholder(review.getId(), Sha256Hex.ofNullable(body)));
-        auditSink.append(AuditCommand.of(
-                "review",
-                "REVIEW_PERSISTED",
-                actor,
-                review.getId().toString(),
-                properties.getAi().getModel(),
-                body,
-                resultJson,
-                "SUCCESS"));
-        return ReviewModels.ReviewView.from(review, score);
+        return new Scored(body, checklist, outcome, metrics);
+    }
+
+    private String modelName(RunMetrics metrics) {
+        if (metrics != null && metrics.modelName() != null && !metrics.modelName().isBlank()
+                && !"unspecified".equals(metrics.modelName())) {
+            return metrics.modelName();
+        }
+        return properties.getAi().getModel();
     }
 
     public List<ReviewModels.ReviewView> list() {
@@ -113,5 +168,13 @@ public class ReviewService {
         } catch (JsonProcessingException ex) {
             throw new IllegalStateException("Could not store review score", ex);
         }
+    }
+
+    private record Scored(
+            String body,
+            ChecklistDocument checklist,
+            ReviewResponseValidator.Outcome outcome,
+            RunMetrics metrics
+    ) {
     }
 }
